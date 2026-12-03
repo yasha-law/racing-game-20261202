@@ -51,6 +51,38 @@ try {
   process.exitCode = 1;
 }
 
+function summarizeEntry(outDir: string): string {
+  let files = 0;
+  let bytes = 0;
+  const walk = (dir: string): void => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      const stat = lstatSync(path);
+      if (stat.isDirectory()) {
+        walk(path);
+      } else {
+        files += 1;
+        bytes += stat.size;
+      }
+    }
+  };
+  walk(outDir);
+  const dossierPath = join(outDir, 'dossier.json');
+  const fd = openSync(dossierPath, 'r');
+  let dossierText: string;
+  try {
+    const size = lstatSync(dossierPath).size;
+    const data = Buffer.alloc(size);
+    let offset = 0;
+    while (offset < size) offset += readSync(fd, data, offset, size - offset, offset);
+    dossierText = data.toString('utf8');
+  } finally {
+    closeSync(fd);
+  }
+  const dossier = JSON.parse(dossierText);
+  return `entry summary: ${files} files, ${bytes} bytes, dossier schema ${dossier.schema ?? 'unknown'}`;
+}
+
 // ---- dossier refusals: this block is the same in every make.fun game and app kit's main.ts ----
 
 /**
@@ -175,3 +207,5 @@ function refusalReport(dir: string, root: 'game' | 'app', caps: DossierCaps, err
     `(buildDossier stopped at the first it met: ${err.message})`,
   ].join('\n');
 }
+
+if (!process.exitCode) console.log(summarizeEntry(out));
